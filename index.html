@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مين برّاها؟</title>
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Cairo:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#2f5bd7;color:#161a35;font:500 17px/1.7 Cairo,sans-serif}
+main{max-width:430px;margin:auto;padding:16px}
+h1{font:400 52px/1.3 Lalezar,Cairo,sans-serif;color:#ffc83d;text-align:center;margin:8px 0}
+h2{font:400 32px/1.4 Lalezar,Cairo,sans-serif;margin:0 0 8px}
+#app{background:#fff8e8;border:3px solid #161a35;border-radius:22px;box-shadow:0 8px 0 #161a35;padding:20px;text-align:center}
+button,input{font:800 17px Cairo,sans-serif;border:3px solid #161a35;border-radius:14px;padding:10px;width:100%;margin-top:10px;background:#fff;color:#161a35}
+button{background:#ffc83d;cursor:pointer}
+button.alt{background:#fff}button.on{background:#161a35;color:#fff}
+.word{font:400 44px/1.6 Lalezar,Cairo,sans-serif}
+</style>
+</head>
+<body>
+<main><h1>مين برّاها؟</h1><div id="app"></div></main>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const CATS={
+"أكلات":["كشري","ملوخية","محشي","فتة","طعمية","بيتزا","شاورما","كنافة","فسيخ","حواوشي"],
+"أماكن":["البحر","المستشفى","المطار","السينما","الجامعة","القهوة","المترو","الملاهي","المكتبة","السوق"],
+"حيوانات":["أسد","زرافة","بطريق","قطة","جمل","تمساح","قرد","دولفين","حمار","فيل"],
+"حاجات في البيت":["تلاجة","ريموت","مروحة","غسالة","مخدة","مراية","شاحن","مكوة","سجادة","كاتل"],
+"شغلانات":["دكتور","مهندس","طيار","حلاق","سباك","مدرس","شيف","ظابط","ممثل","سواق"],
+"دراسة وبرمجة":["لابتوب","امتحان","محاضرة","سكشن","كود","إيرور","أردوينو","مشروع","شيت","دكتور المادة"]};
+const app=document.getElementById("app"),PRE="meen-barraha-";
+const rnd=n=>Math.floor(Math.random()*n);
+const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+let key=Math.random().toString(36).slice(2),myName="";
+try{key=sessionStorage.k||(sessionStorage.k=key);myName=localStorage.n||""}catch(e){}
+let send,code,peer;
+
+function home(msg=""){
+const q=new URLSearchParams(location.search).get("room")||"";
+app.innerHTML=`<input id="n" placeholder="اسمك" maxlength="14" value="${esc(myName)}">
+<input id="c" placeholder="كود الأوضة" inputmode="numeric" maxlength="4" value="${esc(q)}">
+<button id="join">ادخل الأوضة</button><button class="alt" id="make">اعمل أوضة جديدة</button><p role="alert">${msg}</p>`;
+const name=()=>{myName=app.querySelector("#n").value.trim();try{localStorage.n=myName}catch(e){}return myName};
+app.querySelector("#make").onclick=()=>name()?host():home("اكتب اسمك الأول");
+app.querySelector("#join").onclick=()=>{const c=app.querySelector("#c").value.trim();name()&&c.length==4?join(c):home("اكتب اسمك وكود من 4 أرقام")}}
+
+function join(c){
+code=c;app.innerHTML="<p>بنوصلك…</p>";
+peer?.destroy();peer=new Peer();let ok=false;
+const fail=m=>{clearTimeout(t);peer.destroy();home(m)};
+const t=setTimeout(()=>ok||fail("معرفناش نوصل. اتأكد من الكود وإن صاحب الأوضة فاتح الصفحة."),12000);
+peer.on("error",()=>fail("الأوضة مش موجودة أو النت فيه مشكلة."));
+peer.on("open",()=>{const con=peer.connect(PRE+c,{reliable:true});
+con.on("open",()=>{send=m=>con.send(m);send({a:"join",name:myName,key})});
+con.on("data",v=>{ok=true;clearTimeout(t);if(v.full)return fail("الأوضة كاملة.");render(v)});
+con.on("close",()=>fail("الاتصال اتقطع. ادخل تاني بنفس الكود."))})}
+
+/* صاحب الأوضة: هو اللي ماسك اللعبة */
+let P=[],G={phase:"lobby",cat:"أكلات",used:[]};
+function host(){
+code=String(1000+rnd(9000));app.innerHTML="<p>بنجهز الأوضة…</p>";
+peer?.destroy();peer=new Peer(PRE+code);
+peer.on("error",e=>e.type=="unavailable-id"?host():P.length||home("مشكلة في الاتصال، جرب تاني."));
+peer.on("disconnected",()=>peer.destroyed||peer.reconnect());
+peer.on("open",()=>{if(P.length)return;P=[{name:myName,key,score:0,online:true}];send=m=>act(0,m);sync()});
+peer.on("connection",con=>{let i=-1;
+con.on("data",m=>{if(m.a!="join")return i>0&&P[i].con==con&&act(i,m);
+i=P.findIndex(p=>p.key==m.key);
+if(i<0){if(P.length>=12)return con.send({full:true});
+let n=String(m.name).slice(0,14)||"لاعب";while(P.some(p=>p.name==n))n+=" 2";
+i=P.push({name:n,key:m.key,score:0})-1}
+P[i].con=con;P[i].online=true;sync()});
+con.on("close",()=>{if(i>0&&P[i].con==con){P[i].online=false;checkVotes();sync()}})})}
+
+function act(i,m){
+const boss=i==0,f=G.phase;
+if(boss&&m.a=="cat"&&CATS[m.v])G.cat=m.v;
+if(boss&&m.a=="lobby")G.phase="lobby";
+if(boss&&m.a=="start"){const ids=P.map((_,j)=>j).filter(j=>P[j].online);if(ids.length<3)return;
+let left=CATS[G.cat].filter(w=>!G.used.includes(w));if(!left.length){G.used=[];left=CATS[G.cat]}
+const word=left[rnd(left.length)];G.used.push(word);
+Object.assign(G,{phase:"play",ids,word,spy:ids[rnd(ids.length)],order:mix(ids),k:0,votes:{},ok:null,
+opts:mix([word,...mix(CATS[G.cat].filter(w=>w!=word)).slice(0,5)])})}
+if(f=="play"&&m.a=="next"&&(boss||i==G.order[G.k%G.order.length]))G.k++;
+if(f=="play"&&boss&&m.a=="vote")G.phase="vote";
+if(G.phase=="vote"&&m.a=="pick"&&G.ids.includes(i)&&G.ids.includes(m.v)&&m.v!=i){G.votes[i]=m.v;checkVotes()}
+if(f=="guess"&&m.a=="guess"&&i==G.spy){G.ok=m.v==G.word;if(G.ok)P[i].score+=100;G.phase="end"}
+if(f=="guess"&&boss&&m.a=="skip")G.phase="end";
+sync()}
+
+function checkVotes(){
+if(G.phase!="vote"||G.ids.some(j=>P[j].online&&G.votes[j]===undefined))return;
+const all=Object.values(G.votes),n=j=>all.filter(x=>x==j).length,top=Math.max(...G.ids.map(n));
+G.caught=n(G.spy)==top&&G.ids.filter(j=>n(j)==top).length==1;
+G.ids.forEach(j=>{if(j!=G.spy&&G.votes[j]==G.spy)P[j].score+=100});
+if(!G.caught)P[G.spy].score+=100;
+G.phase="guess"}
+
+/* كل لاعب يوصله اللي من حقه يشوفه بس */
+function sync(){P.forEach((p,i)=>{
+const f=G.phase,inR=f!="lobby"&&G.ids.includes(i);
+const v={phase:f,me:i,cat:G.cat,players:P.map(x=>({name:x.name,score:x.score,online:x.online}))};
+if(f!="lobby"){v.inR=inR;v.ids=G.ids;v.isSpy=i==G.spy;
+if(f=="play"){v.ask=G.order[G.k%G.order.length];v.to=G.order[(G.k+1)%G.order.length];if(inR&&!v.isSpy)v.word=G.word}
+if(f=="vote")v.voted=G.votes[i]!==undefined;
+if(f=="guess"){v.spy=G.spy;v.caught=G.caught;if(v.isSpy)v.opts=G.opts}
+if(f=="end"){v.spy=G.spy;v.word=G.word;v.ok=G.ok}}
+if(!i)render(v);else if(p.online)p.con.send(v)})}
+
+function render(v){
+const N=j=>esc(v.players[j].name),boss=v.me==0,btn=(a,t,val="",c="")=>`<button class="${c}" data-a="${a}" data-v="${esc(val)}">${t}</button>`;
+let h="";
+if(v.phase=="lobby"){h=`<p>كود الأوضة</p><div class="word">${code}</div>${btn("copy","انسخ لينك الدعوة","","alt")}
+<p>${v.players.map(p=>esc(p.name)+(p.online?"":" (فصل)")).join("، ")}</p>`;
+h+=boss?Object.keys(CATS).map(c=>btn("cat",c,c,c==v.cat?"on":"alt")).join("")+(v.players.filter(p=>p.online).length<3?"<p>مستنيين 3 لاعبين على الأقل</p>":btn("start","ابدأ اللعب")):`<p>التصنيف: ${v.cat}. مستنيين صاحب الأوضة يبدأ.</p>`}
+else if(v.phase=="end"){h=`<h2>${v.ok?"خمّن الكلمة!":"مخمنش الكلمة"}</h2><p>${N(v.spy)} كان برّاها، والكلمة كانت <b>${v.word}</b></p>${[...v.players].sort((a,b)=>b.score-a.score).map(p=>`<p>${esc(p.name)}: <b>${p.score}</b></p>`).join("")}`+(boss?btn("start","جولة تانية")+btn("lobby","غيّر التصنيف","","alt"):"")}
+else if(!v.inR)h="<p>فيه جولة شغالة، هتدخل الجولة الجاية.</p>";
+else if(v.phase=="play"){h=(v.isSpy?`<div class="word">إنت برّاها! 🤫</div><p>التصنيف: ${v.cat}</p>`:`<p>الكلمة السرية</p><div class="word">${v.word}</div>`)+`<p><b>${N(v.ask)}</b> يسأل <b>${N(v.to)}</b></p>`+(boss||v.me==v.ask?btn("next","السؤال اللي بعده","","alt"):"")+(boss?btn("vote","يلا نصوّت"):"")}
+else if(v.phase=="vote")h=v.voted?"<p>صوتك وصل. مستنيين الباقي.</p>":"<h2>مين برّاها؟</h2>"+v.ids.filter(j=>j!=v.me).map(j=>btn("pick",N(j),j,"alt")).join("");
+else h=`<h2>${v.caught?"اتقفش!":"هرب منكم!"}</h2><div class="word">${N(v.spy)}</div>`+(v.isSpy?"<p>خمّن الكلمة</p>"+v.opts.map(w=>btn("guess",w,w,"alt")).join(""):"<p>بيحاول يخمّن الكلمة…</p>"+(boss?btn("skip","اعرض النتيجة","","alt"):""));
+app.innerHTML=h;
+app.querySelectorAll("button").forEach(b=>b.onclick=()=>{const a=b.dataset.a;
+if(a=="copy"){const u=location.href.split("?")[0]+"?room="+code;navigator.clipboard?.writeText(u).then(()=>b.textContent="اتنسخ",()=>b.textContent=u);return}
+send({a,v:a=="pick"?+b.dataset.v:b.dataset.v})})}
+home();
+</script>
+</body>
+</html>
